@@ -1,13 +1,13 @@
 ---
 name: context-architect
-description: Analyze a repository and build, upgrade or sync a modular Claude Code context architecture - hierarchical CLAUDE.md files with @imports, path-scoped .claude/rules/, .claude/standards/ built from a user interview, and a root scratchpad.md with living architecture notes. Delegates large repos to parallel subagents. Three modes - INIT (from scratch), UPGRADE (audit an existing setup and migrate it to best practices without losing content) and SYNC (update rules, standards, CLAUDE.md and scratchpad after repo changes). Use whenever the user wants to set up, audit, improve, reorganize, refresh or update CLAUDE.md files, the .claude folder, rules, standards or agent context for a codebase, or says "my CLAUDE.md is outdated", "apply best practices to my context", "sync scratchpad", "migrate GEMINI.md/AGENTS.md/.cursorrules to Claude", even without naming the skill.
+description: Analyze a repository and build, upgrade or sync a modular Claude Code context architecture - hierarchical CLAUDE.md files with @imports, path-scoped .claude/rules/, .claude/standards/ built from a user interview, a root scratchpad.md with living architecture notes, and (opt-in, asked of the user) .claude/agents/ subagents plus AGENTS.md operating files. Delegates large repos to parallel subagents. Three modes - INIT (from scratch), UPGRADE (audit an existing setup and migrate it to best practices without losing content) and SYNC (update rules, standards, CLAUDE.md and scratchpad after repo changes). Use whenever the user wants to set up, audit, improve, reorganize, refresh or update CLAUDE.md files, the .claude folder, rules, standards or agent context for a codebase, or says "my CLAUDE.md is outdated", "apply best practices to my context", "sync scratchpad", "migrate GEMINI.md/AGENTS.md/.cursorrules to Claude", even without naming the skill.
 ---
 
 # Claude Context Architect
 
 Turns a repository into a modular, token-efficient Claude Code context system and keeps it accurate as the code evolves.
 
-Four artifacts, each with a distinct job:
+Five artifacts (the last is opt-in), each with a distinct job:
 
 | Artifact | Job | Loaded |
 |---|---|---|
@@ -15,6 +15,7 @@ Four artifacts, each with a distinct job:
 | `.claude/rules/*.md` | Conventions bound to file globs (`paths:` frontmatter) | When Claude touches a matching file |
 | `.claude/standards/*.md` | Detailed shared specs (testing, API, security...) built from **user decisions** + scan | Only when `@imported` |
 | `scratchpad.md` (repo root) | Living architecture map + change log + sync baseline | On demand (pointer, not import) |
+| `.claude/agents/*.md` + `AGENTS.md` (root/scoped) | Subagent definitions (role, model, tools) + the operating contract they read first. **Only if the user opts in** | Subagent files when delegated to; `AGENTS.md` by pointer |
 
 Generated files are written in **English** by default (better instruction adherence, fewer tokens); talk to the user in their own language. If they ask for another language for the files, honor it.
 
@@ -32,7 +33,7 @@ Environment note: with a local repo (Claude Code) write files directly, after th
 
 ### Step 1 - Scan (deterministic first)
 
-Run `python <skill>/scripts/scan_repo.py <repo-root>`. It reports topology, languages, manifests, tooling, existing context files, a delegation verdict and suggested partitions. Do not hand-walk a big tree when the script can summarize it. If no filesystem access, ask for `tree -L 3 -I 'node_modules|.git'` plus the main manifest.
+Run `python <skill>/scripts/scan_repo.py <repo-root>`. It reports topology, languages, manifests, tooling, existing context files, the agents-layer verdict (subagent files/folders and `AGENTS.md`), a delegation verdict and suggested partitions. Do not hand-walk a big tree when the script can summarize it. If no filesystem access, ask for `tree -L 3 -I 'node_modules|.git'` plus the main manifest.
 
 If any agent context already exists (`CLAUDE.md`, `.claude/`, `GEMINI.md`, `AGENTS.md`, `.cursorrules`, `.github/copilot-instructions.md`), this is not an INIT: switch to UPGRADE mode, which migrates it losslessly instead of overwriting.
 
@@ -101,9 +102,19 @@ Use the templates in `references/templates.md`.
 
 At the repo root, from `assets/scratchpad-template.md`. It is the living architecture memory: system overview, module map, data flow, key decisions, entry points, known hazards, open questions, and a rolling change log. Fill it from the scan/digests, keeping it factual and under ~200 lines. Reference it from the root `CLAUDE.md` by plain pointer ("read `scratchpad.md` before cross-module or architectural work"), not by `@import`, so it doesn't cost tokens every session. Ask the user whether to commit it (team-shared, default) or add it to `.gitignore` (personal).
 
+### Step 7b - Agents layer (detect, ask, interview, generate)
+
+1. **Detect.** Read the `Agents layer:` line of the Step 1 scan (verdict `PRESENT` / `PARTIAL` / `DECLINED` / `MISSING`; it looks at `.claude/agents/`, every `AGENTS.md`, `.codex/`, `.cursor/`, `.github/agents/`, `agents/` dirs and the "declined" note in `scratchpad.md`).
+   - `PRESENT`: audit it for drift, never regenerate (see `references/subagents-and-agents-md.md` section 7).
+   - `DECLINED`: do not ask again unless the user brings it up.
+   - `PARTIAL` or `MISSING`: ask, and only about the missing half.
+2. **Ask** with `AskUserQuestion`: "No subagent setup detected. Do you want a subagent workflow for this repo?" Options: Yes / No / Not sure (explain in one line what subagents give them). On No, write nothing and add `agents layer declined (YYYY-MM-DD)` to `scratchpad.md`.
+3. **If yes, interview** following `references/subagents-and-agents-md.md` sections 2b (workflow: stages, gates, parallelism) and 2c (per-agent spec: job, model, tools, scope, inputs/outputs, stop conditions). Show the roster with each agent's spec and let the user adjust before writing.
+4. **Generate** one file per agent in `.claude/agents/` plus the `AGENTS.md` files the user chose (root, optionally scoped). Include them in the Step 8 plan.
+
 ### Step 8 - Confirm, write, verify
 
-1. Show the plan: findings -> where each was routed, a tree of every file to create/modify, and which items are assumptions. Get approval before writing (skip the confirmation only if the user already said to just do it).
+1. Show the plan: findings -> where each was routed, a tree of every file to create/modify (including any subagents and `AGENTS.md` the user chose), and which items are assumptions. Get approval before writing (skip the confirmation only if the user already said to just do it).
 2. Write the files (or produce the zip/setup script when there is no repo access).
 3. Run `python <skill>/scripts/detect_drift.py <repo-root>` to validate: broken imports, stale globs, dangling paths, oversized files. Fix what it reports.
 4. Run `python <skill>/scripts/detect_drift.py <repo-root> --stamp` to record the sync baseline in `scratchpad.md`.
@@ -121,6 +132,8 @@ Full procedure, routing-table format and transformation recipes are in `referenc
 5. **Plan and approval** - findings, routing table, before/after tree, assumptions.
 6. **Apply** in dependency order: standards -> rules -> scoped `CLAUDE.md` -> slim root (with `@imports`, scratchpad pointer, maintenance block) -> scratchpad -> legacy-file integration.
 7. **Verify** - lossless check against the routing table, `detect_drift.py`, `audit_context.py` again (no high findings, better score), then `detect_drift.py --stamp`.
+
+Also in UPGRADE and SYNC: if `.claude/agents/` or `AGENTS.md` is missing (and no "declined" note exists in `scratchpad.md`), ask the user whether to create them, following `references/subagents-and-agents-md.md`; if present, audit them for drift instead of regenerating.
 
 Existing wording of team policies is preserved and tagged `Source: decision (migrated ...)`; nothing is dropped without the user's approval.
 
