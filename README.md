@@ -85,6 +85,8 @@ Skill para diseñar, migrar y mantener una arquitectura de contexto modular y ef
 - **`.gemini/rules/*.md`**: convenciones por tipo de archivo o área (enlazadas desde el *Rules index* o mediante `@./` en un `GEMINI.md` específico de carpeta, ya que Gemini CLI no carga reglas por glob automáticamente).
 - **`standards/*.md`**: especificaciones compartidas (estilo de código, pruebas, API, seguridad, flujo Git) diferenciando políticas decididas por el usuario (`decision`) y hechos observados del repositorio (`observed`).
 - **`scratchpad.md`**: mapa vivo de arquitectura, registro de cambios y línea base de sincronización (referenciado bajo demanda, sin `@import`).
+- **`AGENTS.md` (raíz y por carpeta, opcional)**: contrato de operación para agentes/subagentes, tabla de ruteo/delegación y límites por carpeta (importado con `@./AGENTS.md`).
+- **`.gemini/agents/*.md` (opcional)**: definiciones de subagentes personalizados (`name`, `description`, `kind`, `tools`, `model` + prompt) con aislamiento de herramientas de mínimo privilegio.
 
 ### Modos de operación
 
@@ -102,8 +104,9 @@ context-architect-gemini/
 ├── references/
 │   ├── standards-questionnaire.md    # Cuestionario por categorías para definir estándares
 │   ├── subagent-delegation.md        # Estrategia de partición y delegación en repos grandes
+│   ├── subagents-and-agents-md.md    # Capa opcional de subagentes (.gemini/agents/) y AGENTS.md
 │   ├── sync-mode.md                  # Procedimiento de sincronización y hooks opcionales
-│   ├── templates.md                  # Plantillas para GEMINI.md raíz, scoped y reglas
+│   ├── templates.md                  # Plantillas para GEMINI.md raíz, scoped, AGENTS.md y reglas
 │   └── upgrade-mode.md               # Guía de auditoría y migración sin pérdidas
 └── scripts/
     ├── _common.py                    # Utilidades compartidas (recorrido, globs, conteo)
