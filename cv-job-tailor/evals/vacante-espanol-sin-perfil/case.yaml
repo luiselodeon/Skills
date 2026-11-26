@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: vacante-espanol-sin-perfil
+expected_outcome: |
+  Pide el PDF/texto si LinkedIn bloquea, crea profile.json, genera cv.json en español y un PDF de una página.

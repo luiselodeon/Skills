@@ -10,6 +10,7 @@ Uso:
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -181,11 +182,22 @@ def to_pdf(docx_path, pdf_path):
     print(f"PDF guardado: {pdf_path}")
 
 
+def count_pages(pdf_path):
+    try:
+        from pypdf import PdfReader
+        return len(PdfReader(pdf_path).pages)
+    except ImportError:
+        # shortcut: conteo por regex, puede fallar con PDFs de object streams; instala pypdf para exactitud.
+        with open(pdf_path, "rb") as f:
+            return len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", f.read())) or None
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True, help="JSON con el contenido del CV")
     parser.add_argument("--format", choices=["docx", "pdf"], default="docx")
     parser.add_argument("--output", required=True, help="Ruta del archivo de salida")
+    parser.add_argument("--max-pages", type=int, default=1, help="Falla (código 2) si el PDF excede este número de páginas")
     args = parser.parse_args()
 
     with open(args.data, "r", encoding="utf-8") as f:
@@ -197,6 +209,10 @@ def main():
         docx_path = os.path.splitext(args.output)[0] + ".docx"
         create_docx(data, docx_path)
         to_pdf(docx_path, args.output)
+        pages = count_pages(args.output)
+        print(f"PAGINAS: {pages if pages else 'desconocido'}")
+        if pages and pages > args.max_pages:
+            sys.exit(f"El PDF tiene {pages} páginas (máximo {args.max_pages}): recorta contenido en el JSON y vuelve a exportar.")
 
 
 if __name__ == "__main__":

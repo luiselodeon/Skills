@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: traducir-cv-existente
+expected_outcome: |
+  Entrega CV en inglés (meses y diplomas incluidos) y reporte de compatibilidad con brechas.

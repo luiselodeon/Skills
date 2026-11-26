@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: vacante-ingles-perfil-existente
+expected_outcome: |
+  Reutiliza profile.json sin releer LinkedIn, ejecuta check_keywords y reporta brechas sin inventar datos.

@@ -1,0 +1,10 @@
+{
+  "company": "Empresa",
+  "role": "Puesto",
+  "url": "https://www.linkedin.com/jobs/view/0000000000/",
+  "lang": "es",
+  "seniority": "intern | junior | mid | senior",
+  "must_have": ["Python", "SQL"],
+  "nice_to_have": ["Docker"],
+  "keywords": ["scikit-learn", "REST API"]
+}
