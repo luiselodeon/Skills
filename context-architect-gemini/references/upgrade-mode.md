@@ -64,19 +64,20 @@ Each line maps to audit finding ids from `scripts/audit_context.py`.
 
 Kinds: **fact** (verify against repo), **policy** (a decision, preserve), **file-type convention** (rule, and decide how it is wired), **folder-specific** (scoped `GEMINI.md`), **cross-cutting topic** (standard), **vague/obsolete/duplicate** (merge or propose deletion with evidence).
 
-**Step 3 - Gap interview (standards).** Do not restart from zero, but do not skip. Run in two moves, per `standards-questionnaire.md` section 6:
-1. *Confirm* what was extracted: "I found these policies in your files: testing = X, security = Y... still accurate?" (one batched question).
-2. *Fill gaps* for core topics that the existing content does not cover (code style/docs, testing, API, security, workflow/autonomy) plus any conditional area the scan found.
+**Step 3 - Gap interview (standards + agents layer).** Do not restart from zero, but do not skip. Run in two moves, per `standards-questionnaire.md` section 6:
+1. *Confirm* what was extracted: "I found these policies in your files: testing = X, security = Y... still accurate?" (one batched question; also confirm any existing `.gemini/agents/*.md` and `AGENTS.md`).
+2. *Fill gaps* for core topics that the existing content does not cover (code style/docs, testing, API, security, workflow/autonomy) plus any conditional area the scan found. Then check `scan_repo.py`'s `Agents layer:` verdict (`PRESENT` / `PARTIAL` / `DECLINED` / `MISSING`) and follow `references/subagents-and-agents-md.md` sections 1-2c (ask only if `MISSING` or `PARTIAL`; never nag if `DECLINED`; audit without regenerating if `PRESENT`).
 
-**Step 4 - Plan and approval.** Present: audit score and key findings, the routing table (with the proposed-deletions list called out), a before/after tree of context files, how each rule will be wired, and which items are assumptions. Wait for approval.
+**Step 4 - Plan and approval.** Present: audit score and key findings, the routing table (with the proposed-deletions list called out), a before/after tree of context files (including `AGENTS.md` and `.gemini/agents/*.md` if enabled), how each rule will be wired, and which items are assumptions. Wait for approval.
 
 **Step 5 - Apply, in this order** (so imports always point to files that already exist):
 1. `standards/*.md` (provenance header on each; migrated policy => `> Source: decision (migrated from <file>, YYYY-MM-DD)`).
 2. `.gemini/rules/*.md` (frontmatter `paths:`; verify each glob matches real files before saving).
-3. Scoped `GEMINI.md` files (compute relative import depth carefully; import the folder-bound rules here).
-4. Slim the root `GEMINI.md`: identity, architecture summary, verified commands, directory map, short global `@./imports`, **Rules index** for cross-cutting rules, scratchpad pointer, Context maintenance block.
-5. `scratchpad.md` from the template, filled from the scan; fold relevant architecture notes found in old files.
-6. Legacy-file integration (recipes below).
+3. `.gemini/agents/*.md` and root/scoped `AGENTS.md` (when subagent architecture or `AGENTS.md` is enabled).
+4. Scoped `GEMINI.md` files (compute relative import depth carefully; import the folder-bound rules, and reference/import `AGENTS.md` if present in that folder).
+5. Slim the root `GEMINI.md`: identity, architecture summary, verified commands, directory map, short global `@./imports`, **Rules index** for cross-cutting rules, pointer to `AGENTS.md` (if present), scratchpad pointer, Context maintenance block.
+6. `scratchpad.md` from the template, filled from the scan; fold relevant architecture notes found in old files (and record `agents layer declined (YYYY-MM-DD)` if the user declined subagents).
+7. Legacy-file integration (recipes below).
 
 **Step 6 - Verify.**
 1. **Lossless check:** walk the routing table; confirm each row's content exists at its destination (or is on the approved deletions list). Report any miss and fix it.
@@ -96,7 +97,8 @@ Kinds: **fact** (verify against repo), **policy** (a decision, preserve), **file
 - **Folder-specific section** -> that folder's scoped `GEMINI.md`. Relative import depth = folder depth.
 - **Same text in several files** -> keep the best-worded copy in one place (standard or rule) and import/reference it from the rest.
 - **`CLAUDE.md` + `.claude/`** -> migrate as above: `CLAUDE.md` sections via the routing table; `.claude/rules/*.md` -> `.gemini/rules/` (keep the `paths:` frontmatter, then **add the wiring Claude Code did implicitly**); `.claude/standards/` -> `standards/`; Claude-style `@path` imports -> `@./path`. Leave the originals in place unless the user wants them removed, and never touch `.claude/settings.json`, hooks, commands or permissions (they do not translate automatically; mention it in the report). `CLAUDE.local.md` is personal: do not migrate it, suggest `~/.gemini/GEMINI.md` for personal preferences instead.
-- **`AGENTS.md`** (shared across tools) -> do not duplicate. Prefer `@./AGENTS.md` from the root `GEMINI.md` and add only Gemini-specific content around it. If it is tiny or stale, migrate instead. Changing `context.fileName` in settings is an alternative, but it edits user configuration, so ask first.
+- **`AGENTS.md`** (root or subfolder) -> if used for active subagent/cross-tool workflows (or if the user enables the Agents layer), keep/update it with the `> Source:` header, roster/workflow/brief/boundaries, and point to it from the matching `GEMINI.md` (prefer a plain pointer to save prompt tokens, or `@./AGENTS.md` if the user wants eager loading); do not duplicate `GEMINI.md` or `standards/` inside it. If it is tiny or stale legacy text and the user declines `AGENTS.md`, migrate its rules into `standards/`/`GEMINI.md` instead. Changing `context.fileName` in settings is an alternative, but edits user configuration, so ask first.
+- **`.gemini/agents/*.md`** -> preserve existing custom subagent definitions, verify YAML frontmatter (`name` matching filename, `description`, `kind`, `tools`, `model`) and least-privilege tool isolation, and confirm them with the user per `subagents-and-agents-md.md` section 7 (never regenerate user-edited subagents).
 - **`.cursorrules`, `.cursor/rules/*`, `copilot-instructions.md`** -> migrate still-valid rules into standards/rules; mention in the report that the originals remain for those tools.
 - **Existing docs** (`CONTRIBUTING.md`, `ARCHITECTURE.md`, `docs/`) -> reference from root `GEMINI.md`: `@./CONTRIBUTING.md` if short (<~100 lines) and `.md`, a plain pointer ("see `ARCHITECTURE.md` before cross-module work") if long. Never paste them in.
 - **Secrets found** -> remove the value, keep the variable name if useful, tell the user plainly to rotate the credential since it lived in a repo file/history. Do not echo the value in chat.

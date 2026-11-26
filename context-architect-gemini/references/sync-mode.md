@@ -27,10 +27,10 @@ Context files rot silently: a renamed folder, a swapped test framework or a new 
 
 ## 3. Sync procedure
 
-1. **Detect.** Run `python <skill-or-.gemini/scripts>/detect_drift.py <repo-root>`. It compares `HEAD` (plus uncommitted work) with the baseline stored in `scratchpad.md`, and validates all context files. Read its signals and health issues. If it says the baseline commit is missing (rebase/force-push) or there is no baseline, do a full re-scan as in INIT Step 1-2 but keep existing user-authored content.
+1. **Detect.** Run `python <skill>/scripts/scan_repo.py <repo-root>` and `python <skill-or-.gemini/scripts>/detect_drift.py <repo-root>`. `detect_drift.py` compares `HEAD` (plus uncommitted work) with the baseline stored in `scratchpad.md`, and validates all context files. Read its signals, health issues, and `scan_repo.py`'s `Agents layer:` verdict (`PRESENT` / `PARTIAL` / `DECLINED` / `MISSING`). If it says the baseline commit is missing (rebase/force-push) or there is no baseline, do a full re-scan as in INIT Step 1-2 but keep existing user-authored content.
 2. **Scope.** Group changes by area. If changes span many areas, analyze only the affected partitions (see `subagent-delegation.md` section 8); otherwise read the changed files directly with `git diff <baseline>..HEAD -- <paths>`.
 3. **Classify each stale item** as fact or decision (check the `Source:` header of the standard; rules and `GEMINI.md` lines without provenance are facts unless they clearly express a team policy).
-4. **Interview only if needed:** new areas (new DB, new API surface, new test framework) get the relevant questions from `standards-questionnaire.md`; contradictions with decisions get the three-option question.
+4. **Interview only if needed:** new areas (new DB, new API surface, new test framework) get the relevant questions from `standards-questionnaire.md`; contradictions with decisions get the three-option question. For the Agents layer: follow `references/subagents-and-agents-md.md` section 7 (`PRESENT` -> audit for drift without regenerating user-edited files; `DECLINED` -> skip; `MISSING` or `PARTIAL` -> ask once about what is missing, and record `agents layer declined (YYYY-MM-DD)` in `scratchpad.md` if declined).
 5. **Propose, then apply.** Show a compact change list: file -> what changes -> why (which signal). Apply directly if the user has already said "just update it"; otherwise get a quick approval. Make minimal, surgical edits.
 6. **Re-validate.** Run `detect_drift.py` again; fix any health issues you introduced (broken imports, unwired rules, stale globs, dangling paths).
 7. **Record.** Append a Change log line to `scratchpad.md` (section 6), then run `detect_drift.py --stamp` to move the baseline to `HEAD`. Only stamp after the files are actually updated; stamping early hides drift.
@@ -47,8 +47,8 @@ Context files rot silently: a renamed folder, a swapped test framework or a new 
 | `env` | config-and-env rule, env var list (names only) in root `GEMINI.md` |
 | `database` | `database-and-orm.md`, migrations rule, data model section of `scratchpad.md` |
 | `api` | `api-design.md` (observed parts), api rule, scratchpad contracts |
-| `dir_added` / `new_area` | Directory map in root `GEMINI.md`; module map in `scratchpad.md`; create a scoped `GEMINI.md` when the area has its own conventions or 5+ files; add a rule if it has a distinct file pattern, and wire it |
-| `dir_removed` | Remove it from maps, scoped `GEMINI.md` imports, rule globs, Rules index rows, scratchpad; delete orphaned scoped `GEMINI.md` |
+| `dir_added` / `new_area` | Directory map in root `GEMINI.md`; module map in `scratchpad.md`; create a scoped `GEMINI.md` (and `AGENTS.md` if the area needs distinct subagent instructions) when the area has its own conventions or 5+ files; add a rule if it has a distinct file pattern, and wire it; update `.gemini/agents/*.md` scopes if needed |
+| `dir_removed` | Remove it from maps, scoped `GEMINI.md`/`AGENTS.md` imports, rule globs, Rules index rows, `.gemini/agents/*.md`, scratchpad; delete orphaned scoped `GEMINI.md` / `AGENTS.md` |
 | Health: `broken-import` | Fix the path (moved file) or remove the import (deleted standard) |
 | Health: `non-md-import` | Convert the target to `.md` or replace the import with a plain pointer |
 | Health: `import-style` | Rewrite as `@./path.md` / `@../path.md` |
@@ -131,7 +131,7 @@ GEMINI.md files, .gemini/rules/ and standards/ (facts only; ask before changing
 ## Context maintenance
 When a change alters structure, stack, commands, conventions or module boundaries
 (new/moved/removed modules, dependency or tooling changes, CI/infra changes, new patterns):
-1. Update the affected `GEMINI.md`, `.gemini/rules/` and `standards/` in the same change (a new rule must be wired: Rules index or scoped import).
+1. Update the affected `GEMINI.md`, `.gemini/rules/`, `standards/` and (if present) `AGENTS.md` / `.gemini/agents/` in the same change (a new rule must be wired: Rules index or scoped import).
 2. Update `scratchpad.md` (relevant section + one line in its Change log).
 3. Do not edit standards marked `Source: decision` without asking; flag the conflict instead.
 For a full resync, use the `context-architect-gemini` skill in SYNC mode (or `/sync-context`).

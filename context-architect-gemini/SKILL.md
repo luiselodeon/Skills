@@ -1,13 +1,13 @@
 ---
 name: context-architect-gemini
-description: Analyze a repository and build, upgrade or sync a modular Gemini CLI context architecture - hierarchical GEMINI.md files with @./imports, file-type rules in .gemini/rules/ (wired through a Rules index or scoped GEMINI.md imports), standards/ at the repo root built from a user interview, and a root scratchpad.md with living architecture notes. Delegates large repos to subagents or sequential digests. Three modes - INIT (from scratch), UPGRADE (audit an existing setup and migrate it to best practices without losing content) and SYNC (update rules, standards, GEMINI.md and scratchpad after repo changes). Use whenever the user wants to set up, audit, improve, reorganize, refresh or update GEMINI.md files, the .gemini folder, rules, standards or agent context for a codebase, or says "my GEMINI.md is outdated", "the /init file is too generic", "apply best practices to my context", "sync scratchpad", "migrate CLAUDE.md/AGENTS.md/.cursorrules to Gemini", even without naming the skill.
+description: Analyze a repository and build, upgrade or sync a modular Gemini CLI context architecture - hierarchical GEMINI.md files with @./imports, optional AGENTS.md files (root + subfolders) and .gemini/agents/ custom subagents when the user wants a subagent architecture, file-type rules in .gemini/rules/ (wired through a Rules index or scoped GEMINI.md imports), standards/ at the repo root built from a user interview, and a root scratchpad.md with living architecture notes. Delegates large repos to subagents or sequential digests. Three modes - INIT (from scratch), UPGRADE (audit an existing setup and migrate it to best practices without losing content) and SYNC (update rules, standards, GEMINI.md, AGENTS.md, subagents and scratchpad after repo changes). Use whenever the user wants to set up, audit, improve, reorganize, refresh or update GEMINI.md files, AGENTS.md files, the .gemini folder, custom subagents, rules, standards or agent context for a codebase, or says "my GEMINI.md is outdated", "the /init file is too generic", "apply best practices to my context", "sync scratchpad", "migrate CLAUDE.md/AGENTS.md/.cursorrules to Gemini", even without naming the skill.
 ---
 
 # Gemini Context Architect
 
 Turns a repository into a modular, token-efficient Gemini CLI context system and keeps it accurate as the code evolves.
 
-Four artifacts, each with a distinct job:
+Core artifacts (plus two optional multi-agent artifacts when requested), each with a distinct job:
 
 | Artifact | Job | Loaded |
 |---|---|---|
@@ -15,6 +15,7 @@ Four artifacts, each with a distinct job:
 | `.gemini/rules/*.md` | Conventions for file types/areas (`paths:` frontmatter = metadata) | **Only when wired**: a Rules index line in root `GEMINI.md`, or an `@./` import from a scoped `GEMINI.md` |
 | `standards/*.md` | Detailed shared specs (testing, API, security...) built from **user decisions** + scan | Only when `@./imported` |
 | `scratchpad.md` (repo root) | Living architecture map + change log + sync baseline | On demand (pointer, not import) |
+| `.gemini/agents/*.md` + `AGENTS.md` (root/scoped, opt-in) | Custom subagent definitions (`name`, `description`, `kind`, `tools`, `model` + prompt) + the operating contract they read first. **Only if the user opts in** | Subagents discovered from `.gemini/agents/`; `AGENTS.md` by pointer (or `@./AGENTS.md` if user prefers) |
 
 Two facts shape every design choice. First, Gemini CLI concatenates every loaded `GEMINI.md` (imports already inlined) and sends it with **every prompt**, so anything imported high in the tree is paid for on every turn. Second, Gemini CLI has **no glob-triggered rule loading**: a rule file nobody points to is dead text. Step 5 explains how rules get wired.
 
@@ -28,13 +29,15 @@ Generated files are written in **English** by default (better instruction adhere
 
 How to decide when it is not obvious: if any context file exists, run `scripts/audit_context.py <root>` first. Structural findings (high/medium) -> UPGRADE; a good score plus drift from `scripts/detect_drift.py` -> SYNC; nothing exists -> INIT. Say which mode you chose and why, in one line.
 
+- **Agents layer check (all modes):** Always run `scripts/scan_repo.py <root>` (even in SYNC/UPGRADE) and read its `Agents layer:` verdict (`PRESENT`, `PARTIAL`, `DECLINED`, `MISSING`). Never regenerate existing subagents and never nag if `DECLINED` is recorded in `scratchpad.md`; otherwise follow `references/subagents-and-agents-md.md` (Step 7b).
+
 Environment note: with a local repo (Gemini CLI) write files directly, after the user approves the plan. In a chat without repo access (Gemini app, AI Studio), ask for a zip of the repo or the tree plus manifests, run the scripts if code execution is available, and deliver files as a zip or a single setup script. After writing, tell the user to run `/memory show` to inspect what is loaded and `/memory reload` (older CLI versions: `/memory refresh`) to pick up edits.
 
 ## INIT workflow
 
 ### Step 1 - Scan (deterministic first)
 
-Run `python <skill>/scripts/scan_repo.py <repo-root>`. It reports topology, languages, manifests, tooling, existing context files, a delegation verdict and suggested partitions. Do not hand-walk a big tree when the script can summarize it. If no filesystem access, ask for `tree -L 3 -I 'node_modules|.git'` plus the main manifest.
+Run `python <skill>/scripts/scan_repo.py <repo-root>`. It reports topology, languages, manifests, tooling, existing context files, the agents-layer verdict (subagent files/folders and `AGENTS.md`), a delegation verdict and suggested partitions. Do not hand-walk a big tree when the script can summarize it. If no filesystem access, ask for `tree -L 3 -I 'node_modules|.git'` plus the main manifest.
 
 If any agent context already exists (`GEMINI.md`, `.gemini/`, `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.cursorrules`, `.github/copilot-instructions.md`), this is not an INIT: switch to UPGRADE mode, which migrates it losslessly instead of overwriting.
 
@@ -56,7 +59,7 @@ Minimum coverage, asked in 1-2 rounds with the CLI's interactive question tool i
 4. **Security** - secrets, authn/authz, input validation, PII/logging, dependency policy, compliance.
 5. **Workflow & autonomy** - commit/branch/PR conventions, and what Gemini may do without asking (install deps, run migrations, push).
 
-Skip a category only if it truly does not apply (e.g. no API in a CLI tool) and say so. End with one open question: "Anything else Gemini must always or never do here?" If the user answers "use your judgment", proceed with scan-derived defaults and mark them as assumptions in the file.
+Skip a category (1-4) only if it truly does not apply (e.g. no API in a CLI tool) and say so; always ask 5. End with one open question: "Anything else Gemini must always or never do here?" If the user answers "use your judgment", proceed with scan-derived defaults and mark them as assumptions in the file. (The optional Agents layer interview runs in Step 7b, reusing your workflow answers from 5.)
 
 ### Step 4 - Design `standards/`
 
@@ -110,11 +113,21 @@ Use the templates in `references/templates.md`.
 
 At the repo root, from `assets/scratchpad-template.md`. It is the living architecture memory: system overview, module map, data flow, key decisions, entry points, known hazards, open questions, and a rolling change log. Fill it from the scan/digests, keeping it factual and under ~200 lines. Reference it from the root `GEMINI.md` by plain pointer ("read `scratchpad.md` before cross-module or architectural work"), not by `@import`, so it doesn't cost tokens on every prompt. Ask the user whether to commit it (team-shared, default) or add it to `.gitignore` (personal).
 
+### Step 7b - Agents layer (detect, ask, interview, generate)
+
+1. **Detect.** Read the `Agents layer:` line of the Step 1 scan (`PRESENT` / `PARTIAL` / `DECLINED` / `MISSING`).
+   - `PRESENT`: audit it for drift, never regenerate (see `references/subagents-and-agents-md.md` section 7).
+   - `DECLINED`: do not ask again unless the user brings it up.
+   - `PARTIAL` or `MISSING`: ask, and only about the missing half.
+2. **Ask** (interactive question tool or numbered list): "No subagent setup detected. Do you want a subagent workflow for this repo?" Options: Yes / No / Not sure (explain in one line what custom subagents + `AGENTS.md` give them). On No, write nothing for `.gemini/agents/` or `AGENTS.md` and add `agents layer declined (YYYY-MM-DD)` to `scratchpad.md` under Open questions.
+3. **If yes, interview** following `references/subagents-and-agents-md.md` sections 2b (workflow: stages, gates, parallelism) and 2c (per-agent spec: job, model, tools, scope, inputs/outputs, stop conditions). Show the roster with each agent's spec and let the user adjust before writing.
+4. **Generate** one file per agent in `.gemini/agents/<name>.md` (`name` matching filename, `kind: local`, least-privilege `tools`, `model`) plus the `AGENTS.md` files the user chose (root, optionally scoped), using `references/templates.md`. Prefer a plain pointer to `AGENTS.md` from `GEMINI.md` to save prompt tokens (or `@./AGENTS.md` if the user wants eager loading). Include them in the Step 8 plan.
+
 ### Step 8 - Confirm, write, verify
 
-1. Show the plan: findings -> where each was routed, a tree of every file to create/modify, and which items are assumptions. Get approval before writing (skip the confirmation only if the user already said to just do it).
+1. Show the plan: findings -> where each was routed, a tree of every file to create/modify (including any subagents and `AGENTS.md` the user chose), and which items are assumptions. Get approval before writing (skip the confirmation only if the user already said to just do it).
 2. Write the files (or produce the zip/setup script when there is no repo access).
-3. Run `python <skill>/scripts/detect_drift.py <repo-root>` to validate: broken or non-`.md` imports, unwired rules, stale globs, dangling paths, oversized files. Fix what it reports.
+3. Run `python <skill>/scripts/detect_drift.py <repo-root>` to validate: broken or non-`.md` imports, unwired rules, stale globs, dangling paths, subagent frontmatter, oversized files. Fix what it reports.
 4. Run `python <skill>/scripts/detect_drift.py <repo-root> --stamp` to record the sync baseline in `scratchpad.md`.
 5. Offer (do not install unasked) the optional auto-sync helpers described in `references/sync-mode.md`: a `SessionStart` hook that surfaces drift and a `/sync-context` custom command. The hook edits `.gemini/settings.json`, which is the user's configuration, so get explicit consent first.
 6. Tell the user to run `/memory show` to confirm what actually loads, then summarize in their language: what was created, key findings, assumptions to confirm, and how to trigger SYNC later.
@@ -126,9 +139,9 @@ Full procedure, routing-table format and transformation recipes are in `referenc
 1. **Safety net** - clean git tree/branch, or copy the existing context files to a backup folder.
 2. **Audit** - `audit_context.py` (score + findings) and `scan_repo.py` (repo facts; delegate when it says so).
 3. **Inventory** - read every existing context file and build a routing table: each section goes to a standard (cross-cutting policy), a rule (file-type convention), a scoped `GEMINI.md` (folder-specific), `scratchpad.md` (architecture facts), stays in the slim root, or is listed for approved deletion (duplicate, vague, obsolete).
-4. **Gap interview** - confirm the policies extracted from the old files, then run the standards questionnaire only for uncovered topics (still mandatory for the core topics). See `references/standards-questionnaire.md` section 6.
+4. **Gap interview** - confirm the policies extracted from the old files (and any existing `.gemini/agents/*.md` / `AGENTS.md`), run the standards questionnaire for uncovered topics, and check the `Agents layer:` verdict per `references/subagents-and-agents-md.md` (ask only if `MISSING` or `PARTIAL`; never nag if `DECLINED`; audit without regenerating if `PRESENT`).
 5. **Plan and approval** - findings, routing table, before/after tree, assumptions.
-6. **Apply** in dependency order: standards -> rules -> scoped `GEMINI.md` (with rule imports) -> slim root (with `@./imports`, Rules index, scratchpad pointer, maintenance block) -> scratchpad -> legacy-file integration.
+6. **Apply** in dependency order: standards -> rules -> `.gemini/agents/` & `AGENTS.md` (if enabled) -> scoped `GEMINI.md` (with rule imports and `AGENTS.md` ref) -> slim root (with `@./imports`, Rules index, `AGENTS.md` pointer, scratchpad pointer, maintenance block) -> scratchpad -> legacy-file integration.
 7. **Verify** - lossless check against the routing table, `detect_drift.py`, `audit_context.py` again (no high findings, better score), then `detect_drift.py --stamp`.
 
 Existing wording of team policies is preserved and tagged `Source: decision (migrated ...)`; nothing is dropped without the user's approval.
@@ -145,5 +158,6 @@ Existing wording of team policies is preserved and tagged `Source: decision (mig
 - **Decisions vs. facts:** never rewrite a `Source: decision` standard because the code disagrees; flag the conflict to the user instead.
 - **Secrets:** never copy values from `.env` files or credentials into context files; mention variable names only. `.gemini/.env` can hold the user's API key: make sure it is git-ignored. If an audit finds a secret already in a context file, remove it, tell the user to rotate it, and do not echo the value.
 - **Existing content is sacred in UPGRADE:** preserve wording and intent of user-authored policies; move and wire them, don't rewrite or silently drop them.
-- **Shared `AGENTS.md`:** prefer `@./AGENTS.md` from the root `GEMINI.md` over changing `context.fileName` in settings (which is the user's configuration).
-- **Valid frontmatter:** `paths` is a YAML list of glob strings in `rules/`; omit frontmatter in `standards/`, `GEMINI.md` and `scratchpad.md` (which has only the sync comment).
+- **`AGENTS.md` (root + scoped):** prefer a plain pointer from `GEMINI.md` (plus reading `AGENTS.md` from each subagent prompt) so root does not pay its tokens on non-subagent turns; use `@./AGENTS.md` only if the user wants eager loading, and avoid changing `context.fileName` in `.gemini/settings.json` without consent. Never duplicate `GEMINI.md` or `standards/` inside `AGENTS.md`.
+- **`.gemini/agents/*.md`:** every subagent file requires YAML frontmatter with `name` (matching the filename slug) and `description` (plus `kind: local`, least-privilege `tools`, and `model`). Keep subagent prompts focused; point to `AGENTS.md` / `standards/` instead of pasting them inline.
+- **Valid frontmatter:** `paths` is a YAML list of glob strings in `rules/`; `name` and `description` are required in `.gemini/agents/`; omit frontmatter in `standards/`, `GEMINI.md`, `AGENTS.md`, and `scratchpad.md` (which has only the sync comment).

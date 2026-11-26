@@ -70,6 +70,35 @@ def build_partitions(agg, children, target):
     return parts
 
 
+AGENT_DIRS = (".gemini/agents/", ".claude/agents/", ".codex/", ".cursor/", ".github/agents/")
+
+
+def detect_agents_layer(root, files):
+    """Report subagent files/folders and a verdict: PRESENT, PARTIAL, DECLINED or MISSING (ask)."""
+    subagents = sorted(f for f in files if f.startswith(".gemini/agents/") and f.endswith(".md"))
+    agents_md = sorted(f for f in files if f.split("/")[-1] == "AGENTS.md")
+    other = sorted(f for f in files if f.startswith(AGENT_DIRS[1:]))[:15]
+    agent_dirs = sorted({os.path.dirname(f) for f in files
+                         if os.path.basename(os.path.dirname(f)) in ("agents", "subagents")
+                         and not f.startswith(".gemini/agents/")})[:10]
+    declined = False
+    try:
+        with open(os.path.join(root, "scratchpad.md"), encoding="utf-8") as fh:
+            declined = "agents layer declined" in fh.read().lower()
+    except OSError:
+        pass
+    if subagents and agents_md:
+        verdict = "PRESENT"
+    elif subagents or agents_md or other or agent_dirs:
+        verdict = "PARTIAL"
+    elif declined:
+        verdict = "DECLINED"
+    else:
+        verdict = "MISSING"
+    return {"verdict": verdict, "subagents": subagents, "agents_md": agents_md,
+            "other_agent_files": other, "agent_dirs": agent_dirs, "declined_note": declined}
+
+
 def scan(root, target):
     files, is_git = list_files(root)
     lang_loc, lang_files = defaultdict(int), defaultdict(int)
@@ -88,7 +117,7 @@ def scan(root, target):
             manifests.append(rel)
             if len(parts) > 1 and base not in ("requirements.txt",):
                 package_roots.add("/".join(parts[:-1]))
-        if base in CONTEXT_FILES or rel.startswith((".gemini/", "standards/")):
+        if base in CONTEXT_FILES or rel.startswith((".gemini/", ".claude/", "standards/")):
             context_found.append(rel)
         ext = os.path.splitext(base)[1].lower()
         if len(parts) == 1:
@@ -147,6 +176,7 @@ def scan(root, target):
         "manifests": sorted(manifests)[:60],
         "tooling": {k: sorted(v) for k, v in sorted(tooling.items())},
         "existing_context": sorted(context_found),
+        "agents_layer": detect_agents_layer(root, files),
         "top_level_dirs": [{"path": k, **v} for k, v in top_stats[:30]],
         "delegation": {"recommended": delegate, "reasons": reasons,
                        "partition_target_loc": target},
@@ -174,6 +204,17 @@ def render_text(r):
     for cat, tools in r["tooling"].items():
         L.append(f"Tooling[{cat}]: {', '.join(tools)}")
     L.append("Existing context files: " + (", ".join(r["existing_context"][:25]) or "none"))
+    a = r["agents_layer"]
+    L.append(f"Agents layer: {a['verdict']} | subagents: {', '.join(a['subagents']) or 'none'} | "
+             f"AGENTS.md: {', '.join(a['agents_md']) or 'none'}")
+    if a["other_agent_files"] or a["agent_dirs"]:
+        L.append("  Related agent files/dirs: " + ", ".join(a["other_agent_files"] + a["agent_dirs"]))
+    if a["verdict"] == "MISSING":
+        L.append("  -> ASK the user whether to set up a subagent flow (SKILL.md Step 7b / references/subagents-and-agents-md.md).")
+    elif a["verdict"] == "PARTIAL":
+        L.append("  -> Audit what exists; ask only about the missing half (SKILL.md Step 7b / references/subagents-and-agents-md.md).")
+    elif a["verdict"] == "DECLINED":
+        L.append("  -> User declined earlier; do not ask again unless they request it.")
     L.append("Top-level dirs (source files / LOC):")
     for d in r["top_level_dirs"][:20]:
         L.append(f"  {d['path']}/  {d['files']} / {d['loc']}")

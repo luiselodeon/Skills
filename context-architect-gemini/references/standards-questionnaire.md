@@ -14,7 +14,7 @@ The interview is what makes `standards/` reflect the team's intent instead of ju
 
 - Ask **after** the scan so options can include what the repo already does, marked "(detected)" and listed first as the recommended default.
 - Use the CLI's interactive question tool if your version has one (keep to ~4 questions per call, 2-4 options each, and let the user type a custom answer). Otherwise - the safe default - use a short numbered list and accept replies like "1b, 2a, 3 custom: ...".
-- Round 1: the four core topics (A-D). Round 2: workflow/autonomy (E) plus the conditional topics that apply. Do not drown the user: 8-10 questions total is plenty.
+- Round 1: the four core topics (A-D). Round 2: workflow/autonomy (E) plus the conditional topics that apply. (The optional Agents layer is handled separately in Step 7b / `references/subagents-and-agents-md.md` using the workflow answers from E.) Do not drown the user: 8-10 questions total is plenty.
 - Always finish with one free-text question: "Anything else Gemini must always or never do in this repo?"
 - If the user says "you decide" for a topic, pick the scan-derived default, write it, and mark it `(assumption - confirm)` in the standard.
 - If the user gives a free-form answer to a question, quote their intent faithfully; do not "improve" it into something else.
@@ -63,6 +63,13 @@ Ask only when the scan finds the corresponding area.
 - **Autonomy:** what Gemini may do without asking - install dependencies, run migrations, run the full test suite, edit CI files, push, open PRs. Record as explicit allow / ask-first / never lists.
 - **Definition of done:** lint + types + tests green? docs/changelog updated?
 
+### F. Agents layer (`.gemini/agents/` + `AGENTS.md`, opt-in)
+Handled in Step 7b via `references/subagents-and-agents-md.md` using the `Agents layer:` verdict from `scan_repo.py`:
+- `MISSING` or `PARTIAL`: ask only about what is missing; if declined, record `agents layer declined (YYYY-MM-DD)` in `scratchpad.md`.
+- `DECLINED`: do not ask again unless the user brings it up.
+- `PRESENT`: audit existing definitions and `AGENTS.md` without regenerating them.
+- If the user opts in, run the workflow interview (`subagents-and-agents-md.md` section 2b, reusing answers from E) and the per-agent spec interview (section 2c).
+
 ### Database & migrations  ->  `database-and-orm.md`
 Migration tool and rules (never edit applied migrations, reversible only), naming, seed data, who may run migrations, raw SQL policy, N+1 awareness.
 
@@ -89,17 +96,18 @@ Cross-package import rules, who owns shared libs, versioning/release process, af
 - Add a brief **Verification** line when the standard is checkable (`run npm run lint && npm test before finishing`).
 - Mark unconfirmed items: `(assumption - confirm)`.
 - Decide where each standard is imported: global and short -> root `GEMINI.md`; area-specific -> scoped `GEMINI.md`; file-type-specific -> the rule file is wired (Rules index in root `GEMINI.md` if cross-cutting, `@./` import from the scoped `GEMINI.md` if folder-bound), and the rule points to the standard with a plain path mention.
+- If an Agents layer was requested (`references/subagents-and-agents-md.md`), turn those answers into `.gemini/agents/<name>.md` files plus root `AGENTS.md` and scoped `<dir>/AGENTS.md` files for the folders that need them.
 
 ## 5. Re-asking in SYNC mode
 6. Pre-filled interview in UPGRADE mode
 
-Do not repeat the whole interview. Ask only about **new** areas that appeared (a new database, a new API surface, a new test framework) or when observed reality contradicts a `decision` standard. Offer three options: update the standard to match the code, keep the standard (code is wrong), or mark the area as an exception.
+Do not repeat the whole interview. Ask only about **new** areas that appeared (a new database, a new API surface, a new test framework) or when observed reality contradicts a `decision` standard. Offer three options: update the standard to match the code, keep the standard (code is wrong), or mark the area as an exception. For the Agents layer, check `scan_repo.py`'s `Agents layer:` verdict (`PRESENT` / `PARTIAL` / `DECLINED` / `MISSING`) and follow `references/subagents-and-agents-md.md` section 7.
 
 ## 6. Pre-filled interview in UPGRADE mode
 
 When the repo already has context files, the interview becomes **confirm + fill gaps**, not a blank questionnaire:
 
-1. **Confirm (one batched question):** list the policies you extracted per topic (e.g. "Testing: Jest, every function needs a test; Security: never log PII...") and ask whether they are still accurate. Options per topic: "Yes, keep" / "Needs changes (I'll tell you)" / "Drop it". Corrections the user gives replace the extracted text.
-2. **Fill gaps:** for each core topic (A-E) with no or thin coverage in the existing files, ask the normal questions from section 2/3, with the detected defaults listed first.
+1. **Confirm (one batched question):** list the policies you extracted per topic (e.g. "Testing: Jest, every function needs a test; Security: never log PII...") and ask whether they are still accurate. Options per topic: "Yes, keep" / "Needs changes (I'll tell you)" / "Drop it". Corrections the user gives replace the extracted text. Also confirm any existing `.gemini/agents/*.md` and `AGENTS.md` files if present.
+2. **Fill gaps:** for each core topic (A-E) with no or thin coverage in the existing files, ask the normal questions from section 2/3, with the detected defaults listed first. For the Agents layer, follow `references/subagents-and-agents-md.md` sections 1-2c (`MISSING`/`PARTIAL` -> ask only about what is missing; `DECLINED` -> skip).
 3. Extracted and confirmed policies get `> Source: decision (migrated from <file>, YYYY-MM-DD)`; new answers get `> Source: decision (interview YYYY-MM-DD)`.
 4. If the user declines to answer a gap, write scan-derived defaults marked `(assumption - confirm)`.

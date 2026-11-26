@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import MANIFESTS, SOURCE_EXT, list_files, strip_code  # noqa: E402
 from detect_drift import IMPORT_RE, MAX_IMPORT_DEPTH_HINT, health_checks, read  # noqa: E402
 
-LEGACY_FILES = ("CLAUDE.md", "AGENTS.md", ".cursorrules", "copilot-instructions.md")
+LEGACY_FILES = ("CLAUDE.md", ".cursorrules", "copilot-instructions.md")
 DOC_FILES = ("CONTRIBUTING.md", "ARCHITECTURE.md", "DEVELOPMENT.md")
 SEVERITY_COST = {"high": 10, "medium": 4, "low": 2}
 
@@ -58,6 +58,7 @@ HEALTH_FIX = {
     "import-style": "Write it as @./relative/path.md (explicit ./ or ../).",
     "unwired-rule": "Add it to the Rules index in root GEMINI.md, or @import it from the scoped GEMINI.md of its folder.",
     "rule-frontmatter": "Add YAML frontmatter with a `paths:` list of globs (metadata used for wiring/verification).",
+    "agent-frontmatter": "Add YAML frontmatter with non-empty `name:` and `description:` (plus `kind: local`, `tools:`, `model:`).",
     "stale-glob": "Update or delete the glob; delete the rule if its area is gone.",
     "dangling-path": "Update the reference to the new path or drop it.",
     "orphan-standard": "@import it from the narrowest GEMINI.md that needs it, or delete it if obsolete (ask).",
@@ -117,16 +118,37 @@ def audit(root):
     gemini_mds = sorted(f for f in files if base(f) == "GEMINI.md")
     root_md = "GEMINI.md" if "GEMINI.md" in fset else (".gemini/GEMINI.md" if ".gemini/GEMINI.md" in fset else None)
     rules = sorted(f for f in files if f.startswith(".gemini/rules/") and f.endswith(".md"))
+    agent_defs = sorted(f for f in files if f.startswith(".gemini/agents/") and f.endswith(".md"))
+    agents_mds = sorted(f for f in files if base(f) == "AGENTS.md")
     standards = sorted(f for f in files if f.startswith("standards/") and f.endswith(".md"))
     legacy = sorted(f for f in files if (base(f) in LEGACY_FILES and base(f) != "CLAUDE.md")
                     or f.startswith(".cursor/rules/"))
     claude_ctx = sorted(f for f in files if base(f) == "CLAUDE.md" or f.startswith(".claude/"))
     if claude_ctx:  # one grouped entry, not one finding per file
         legacy.append("CLAUDE.md (+ .claude/)")
-    ctx = gemini_mds + rules + standards + (["scratchpad.md"] if "scratchpad.md" in fset else [])
-    texts = {f: read(os.path.join(root, f)) for f in ctx}
 
-    inventory = {"gemini_md": len(gemini_mds), "rules": len(rules), "standards": len(standards),
+    # Classify AGENTS.md files as active context when wired to GEMINI.md or used with .gemini/agents/
+    base_ctx = gemini_mds + rules + standards + agent_defs + (["scratchpad.md"] if "scratchpad.md" in fset else [])
+    base_texts = {f: read(os.path.join(root, f)) for f in base_ctx}
+    imported_from_gemini = set()
+    for gf in gemini_mds:
+        gdir = os.path.dirname(gf)
+        for m in IMPORT_RE.finditer(strip_code(base_texts[gf])):
+            imported_from_gemini.add(os.path.normpath(os.path.join(gdir, m.group(1))).replace(os.sep, "/"))
+    gemini_and_agents_text = "\n".join(base_texts[f] for f in gemini_mds + agent_defs)
+    active_agents_mds = []
+    for am in agents_mds:
+        if am in imported_from_gemini or am in gemini_and_agents_text or (am == "AGENTS.md" and agent_defs):
+            active_agents_mds.append(am)
+        else:
+            legacy.append(am)
+    legacy.sort()
+
+    ctx = base_ctx + active_agents_mds
+    texts = {**base_texts, **{f: read(os.path.join(root, f)) for f in active_agents_mds}}
+
+    inventory = {"gemini_md": len(gemini_mds), "agents_md": len(agents_mds), "agents": len(agent_defs),
+                 "rules": len(rules), "standards": len(standards),
                  "scratchpad": "scratchpad.md" in fset, "legacy_files": legacy}
 
     # ---- structure ----
@@ -266,8 +288,8 @@ def audit(root):
 
     # reuse drift health checks (skip size: covered above)
     sev = {"broken-import": "high", "non-md-import": "high", "unwired-rule": "high",
-           "rule-frontmatter": "medium", "stale-glob": "medium", "dangling-path": "medium",
-           "import-style": "low", "orphan-standard": "low"}
+           "rule-frontmatter": "medium", "agent-frontmatter": "medium", "stale-glob": "medium",
+           "dangling-path": "medium", "import-style": "low", "orphan-standard": "low"}
     for issue in health_checks(root, files):
         m = re.match(r"\[([\w-]+)\]\s+(\S+?):?\s+(.*)", issue)
         if not m or m.group(1) == "size":
@@ -297,7 +319,8 @@ def score(items):
 def render(items, inventory):
     s, label = score(items)
     L = ["CONTEXT AUDIT",
-         f"Inventory: {inventory['gemini_md']} GEMINI.md, {inventory['rules']} rules, {inventory['standards']} standards, "
+         f"Inventory: {inventory['gemini_md']} GEMINI.md, {inventory['agents_md']} AGENTS.md, "
+         f"{inventory['agents']} agents, {inventory['rules']} rules, {inventory['standards']} standards, "
          f"scratchpad: {'yes' if inventory['scratchpad'] else 'no'}, legacy: {', '.join(inventory['legacy_files']) or 'none'}",
          f"Score: {s}/100 ({label}) | high: {sum(i['severity']=='high' for i in items)}, "
          f"medium: {sum(i['severity']=='medium' for i in items)}, low: {sum(i['severity']=='low' for i in items)}"]

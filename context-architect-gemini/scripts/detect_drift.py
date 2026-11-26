@@ -140,7 +140,7 @@ def analyze_changes(changes, context_dirs):
         parts = p.split("/")
         if set(parts[:-1]) & EXCLUDE_DIRS:
             continue
-        if p == "scratchpad.md" or base == "GEMINI.md" or p.startswith((".gemini/", "standards/")):
+        if p == "scratchpad.md" or base in ("GEMINI.md", "AGENTS.md") or p.startswith((".gemini/", "standards/")):
             sig["context_edited"].append(f"{st} {p}")
             continue
         if base in MANIFESTS:
@@ -195,7 +195,8 @@ def health_checks(root, files):
     issues = []
     fileset = set(files)
     gemini_mds = [f for f in files if os.path.basename(f) == "GEMINI.md"]
-    ctx_files = gemini_mds + [f for f in files if f.startswith((".gemini/", "standards/")) and f.endswith(".md")]
+    agents_mds = [f for f in files if os.path.basename(f) == "AGENTS.md"]
+    ctx_files = gemini_mds + agents_mds + [f for f in files if f.startswith((".gemini/", "standards/")) and f.endswith(".md")]
     if os.path.isfile(os.path.join(root, "scratchpad.md")):
         ctx_files.append("scratchpad.md")
     imported = set()
@@ -203,7 +204,7 @@ def health_checks(root, files):
     for f in ctx_files:
         text = read(os.path.join(root, f))
         n_lines = text.count("\n") + 1
-        if os.path.basename(f) == "GEMINI.md" and n_lines > MAX_GEMINI_MD_LINES:
+        if os.path.basename(f) in ("GEMINI.md", "AGENTS.md") and n_lines > MAX_GEMINI_MD_LINES:
             issues.append(f"[size] {f} has {n_lines} lines (> {MAX_GEMINI_MD_LINES}); move detail to standards/rules")
         body = strip_code(text)
         fdir = os.path.dirname(f)
@@ -219,7 +220,7 @@ def health_checks(root, files):
                     issues.append(f"[import-style] {f}: @{ref} should be written @./{ref} (explicit relative path)")
             elif not ref.startswith(("types/", "babel/")):
                 issues.append(f"[broken-import] {f}: @{ref} -> {target} does not exist")
-        if f.endswith("GEMINI.md") or f == "scratchpad.md":
+        if f.endswith(("GEMINI.md", "AGENTS.md")) or f == "scratchpad.md":
             for m in PATH_REF_RE.finditer(FENCE_RE.sub("", text)):
                 ref = m.group(1)
                 if "*" in ref or ref.startswith(("http", "~", "@")):
@@ -256,6 +257,22 @@ def health_checks(root, files):
                         issues.append(f"[stale-glob] {f}: `{g}` matches no files")
         if not referenced_elsewhere(f):
             issues.append(f"[unwired-rule] {f}: not in the root Rules index nor @imported by a scoped GEMINI.md, so Gemini CLI will never load it")
+
+    for f in [x for x in files if x.startswith(".gemini/agents/") and x.endswith(".md")]:
+        text = texts.get(f) or read(os.path.join(root, f))
+        m = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
+        if not m:
+            issues.append(f"[agent-frontmatter] {f}: missing YAML frontmatter (`name:` and `description:` required)")
+        else:
+            fm = m.group(1)
+            nm = re.search(r"(?m)^name:\s*[\"']?([^\"'\r\n]+?)[\"']?\s*$", fm)
+            dm = re.search(r"(?m)^description:\s*\S+", fm)
+            if not nm or not dm:
+                issues.append(f"[agent-frontmatter] {f}: YAML frontmatter requires non-empty `name:` and `description:`")
+            else:
+                stem = os.path.splitext(os.path.basename(f))[0]
+                if nm.group(1).strip() != stem:
+                    issues.append(f"[agent-frontmatter] {f}: frontmatter name `{nm.group(1).strip()}` does not match filename `{stem}`")
 
     for f in [x for x in files if x.startswith("standards/") and x.endswith(".md")]:
         if not referenced_elsewhere(f):
