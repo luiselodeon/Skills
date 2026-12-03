@@ -1,0 +1,6 @@
+id: no-console-log
+valid:
+  - "logger.info('ok')"
+  - "const s = 'console.log(x)'"
+invalid:
+  - "console.log(order)"

@@ -1,0 +1,7 @@
+id: no-console-log
+language: TypeScript
+severity: error
+message: console.log in service code. Logs bypass the structured logger and are dropped in production. Use logger.info() from src/lib/logger.
+files: ["src/**/*.ts"]
+rule:
+  pattern: console.log($$$ARGS)

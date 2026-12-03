@@ -11,7 +11,7 @@ git clone https://github.com/luiselodeon/Skills.git
 cd Skills
 ```
 
-### Claude Code (`context-architect`, `cv-job-tailor`, `html-to-md`)
+### Claude Code (`context-architect`, `custom-linter-rule`, `cv-job-tailor`, `html-to-md`)
 
 | Alcance | Destino |
 |---|---|
@@ -72,8 +72,34 @@ Algunas skills necesitan Python 3 y paquetes adicionales:
 | `cv-job-tailor` | `pip install python-docx docx2pdf` (+ Microsoft Word o LibreOffice para generar PDF) |
 | `html-to-md` | `pip install -r html-to-md/requirements.txt` |
 | `context-architect`, `context-architect-gemini` | Solo Python 3 (biblioteca estándar) |
+| `custom-linter-rule` | Ninguna propia; usa el linter del proyecto (ESLint, Ruff/Flake8, ast-grep, Semgrep o Biome) |
 
 Para actualizar una skill, haz `git pull` y vuelve a copiar la carpeta.
+
+## `custom-linter-rule`
+
+Skill para diseñar, probar e implementar reglas de linter personalizadas y deterministas que conviertan una convención en prosa (comentario recurrente de code review, incidente, instrucción de `CLAUDE.md`) en una verificación automática ([`custom-linter-rule/SKILL.md`](custom-linter-rule/SKILL.md)).
+
+### Flujo de trabajo
+
+0. **Detección del stack**: identifica el linter que ya corre en CI y elige el motor (ESLint, Python AST/Ruff/Flake8 o reglas declarativas).
+1. **Especificación del invariante**: id, invariante, origen, alcance, violaciones y *look-alikes*. Recorre la escalera "tipos/API → configurar una regla existente → patrón declarativo → regla AST propia" y se detiene en el primer escalón suficiente.
+2. **Fixtures primero (TDD)**: casos `valid`/`invalid` que fijan mensaje, línea y columna; se ven fallar antes de implementar.
+3. **Implementación angosta**: selectores AST específicos, resolución de alias y scope, sin I/O ni re-análisis global.
+4. **Mensaje de diagnóstico**: qué se encontró, por qué es un problema y qué hacer en su lugar; autofix solo si es seguro (si no, *suggestion*).
+5. **Calibración (observe → enforce)**: corre la regla en modo advertencia sobre todo el repo, clasifica cada hallazgo y propone el plan de bloqueo.
+
+### Estructura de la skill
+
+```text
+custom-linter-rule/
+├── SKILL.md                          # Flujo, criterios de calidad y Definición de Terminado
+├── references/
+│   ├── eslint.md                     # Plugin local en flat config, RuleTester, selectores, fixer/suggest
+│   ├── python-ast.md                 # Ruff banned-api, checker con ast, plugin de Flake8, pytest
+│   └── declarative.md                # ast-grep, Semgrep y GritQL (Biome) con sus pruebas
+└── evals/                            # Casos de prueba (formato `claude plugin eval`)
+```
 
 ## `context-architect-gemini`
 

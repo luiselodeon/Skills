@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: astgrep-json-parse
+expected_outcome: |
+  An ast-grep rule in lint/rules that flags JSON.parse outside try/catch with a root-cause message pointing to safeJsonParse, with an sg test file (valid and invalid), run with sg scan over src/ reporting orders.ts as a real violation, with webhooks.ts and lib/json.ts not reported and config.ts explicitly triaged.
+context:
+  scaffold_script: place-files.sh

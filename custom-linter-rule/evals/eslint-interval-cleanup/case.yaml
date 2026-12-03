@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: eslint-interval-cleanup
+expected_outcome: |
+  A local ESLint rule that reports setInterval inside useEffect without a cleanup, with RuleTester tests (valid and invalid), a root-cause message, wired into eslint.config.js at warn, run over src/ with the two real violations (Ticker.jsx, LiveFeed.jsx) found and no false positives on Clock.jsx, Poller.jsx or scheduler.js.
+context:
+  scaffold_script: place-files.sh

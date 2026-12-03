@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: python-clock-injection
+expected_outcome: |
+  Enforcement (Ruff banned-api config or a custom AST checker) that forbids wall-clock calls in app/domain including aliased imports, leaves app/infra and tests alone, is covered by tests with valid and invalid cases, and is run over the repo reporting the two real violations (invoice.py, late_fees.py) and no false positive on models.py or subscription.py.
+context:
+  scaffold_script: place-files.sh
