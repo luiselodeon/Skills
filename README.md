@@ -93,6 +93,7 @@ Skill para diseñar, probar e implementar reglas de linter personalizadas y dete
 
 ```text
 custom-linter-rule/
+├── README.md                         # Guía de uso (no técnica y técnica)
 ├── SKILL.md                          # Flujo, criterios de calidad y Definición de Terminado
 ├── references/
 │   ├── eslint.md                     # Plugin local en flat config, RuleTester, selectores, fixer/suggest
