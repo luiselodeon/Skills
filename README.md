@@ -42,7 +42,7 @@ zip -r cv-job-tailor.zip cv-job-tailor
 
 Las skills que ejecutan scripts locales (`cv-job-tailor`, `context-architect`) funcionan mejor en Claude Code, donde tienen acceso a tu sistema de archivos y a Python.
 
-### Antigravity CLI (`context-architect-gemini`, `cv-job-tailor`, `html-to-md`)
+### Antigravity CLI (`context-architect-gemini`, `custom-linter-rule-gemini`, `cv-job-tailor`, `html-to-md`)
 
 | Alcance | Destino |
 |---|---|
@@ -72,7 +72,7 @@ Algunas skills necesitan Python 3 y paquetes adicionales:
 | `cv-job-tailor` | `pip install python-docx docx2pdf` (+ Microsoft Word o LibreOffice para generar PDF) |
 | `html-to-md` | `pip install -r html-to-md/requirements.txt` |
 | `context-architect`, `context-architect-gemini` | Solo Python 3 (biblioteca estándar) |
-| `custom-linter-rule` | Ninguna propia; usa el linter del proyecto (ESLint, Ruff/Flake8, ast-grep, Semgrep o Biome) |
+| `custom-linter-rule`, `custom-linter-rule-gemini` | Ninguna propia; usa el linter del proyecto (ESLint, Ruff/Flake8, ast-grep, Semgrep o Biome) |
 
 Para actualizar una skill, haz `git pull` y vuelve a copiar la carpeta.
 
@@ -101,6 +101,10 @@ custom-linter-rule/
 │   └── declarative.md                # ast-grep, Semgrep y GritQL (Biome) con sus pruebas
 └── evals/                            # Casos de prueba (formato `claude plugin eval`)
 ```
+
+## `custom-linter-rule-gemini`
+
+Versión de [`custom-linter-rule`](#custom-linter-rule) para **Gemini CLI / Antigravity CLI** ([`custom-linter-rule-gemini/SKILL.md`](custom-linter-rule-gemini/SKILL.md)). El flujo y las referencias por motor (ESLint, Python AST, ast-grep/Semgrep/GritQL) son los mismos; cambian el nombre, las menciones a `GEMINI.md`/`AGENTS.md` como origen de reglas en prosa y la instalación. Guía de uso en [`custom-linter-rule-gemini/README.md`](custom-linter-rule-gemini/README.md).
 
 ## `context-architect-gemini`
 
